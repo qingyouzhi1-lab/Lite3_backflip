@@ -23,8 +23,9 @@ using namespace types;
 
 class Lite3TestPolicyRunnerONNX : public PolicyRunnerBase {
 public:
-    explicit Lite3TestPolicyRunnerONNX(std::string policy_name);
+    explicit Lite3TestPolicyRunnerONNX(std::string policy_name, bool backflip = false);
     ~Lite3TestPolicyRunnerONNX();
+    int phase_step = 0;
 
     void DisplayPolicyInfo() override;
     void OnEnter() override;
@@ -38,7 +39,9 @@ private:
 
     std::string model_path_;
 
-    const int obs_dim_ = 45;
+    const bool backflip_;
+    const int obs_dim_;
+    VecXf previous_action_;
     const int act_dim_ = 12;
 
     VecXf current_obs_;

@@ -46,6 +46,9 @@ public:
     virtual double GetInterfaceTimeStamp(){
         return robot_data_->tick*0.001;
     }
+    int32_t GetImuTimestampMs() override {
+        return robot_data_->imu.timestamp;
+    }
     virtual VecXf GetJointPosition() {
         joint_pos_ = VecXf::Zero(dof_num_);
         for(int i=0;i<dof_num_;++i){
@@ -88,7 +91,8 @@ public:
         return omega_body_;
     }
     virtual VecXf GetContactForce() {
-        return VecXf::Zero(4);
+        const auto& f = robot_data_->contact_force;
+        return Eigen::Vector4f(f.fl_leg[2], f.fr_leg[2], f.hl_leg[2], f.hr_leg[2]);
     }
     virtual void SetJointCommand(Eigen::Matrix<float, Eigen::Dynamic, 5> input){
         for(int i=0;i<dof_num_;++i){

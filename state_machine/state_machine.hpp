@@ -23,6 +23,9 @@
 // #endif
 
 #include "rl_control_state_onnx.hpp"
+#ifndef BUILD_SIMULATION
+#include "backflip_state.hpp"
+#endif
 
 #include "skydroid_gamepad_interface.hpp"
 #include "retroid_gamepad_interface.hpp"
@@ -53,6 +56,9 @@ private:
     std::shared_ptr<StateBase> joint_damping_controller_;
     std::shared_ptr<StateBase> liedown_controller_;
 
+#ifndef BUILD_SIMULATION
+    std::shared_ptr<BackflipState> backflip_controller_;
+#endif
     StateName current_state_name_, next_state_name_;
 
     std::shared_ptr<UserCommandInterface> uc_ptr_;
@@ -111,6 +117,10 @@ private:
             case StateName::kLieDown:{
                 return liedown_controller_;
             }
+#ifndef BUILD_SIMULATION
+            case StateName::kBackflip:
+                return backflip_controller_;
+#endif
             default:{
                 std::cerr << "error state name" << std::endl;
             }
@@ -135,7 +145,7 @@ public:
                 uc_ptr_ = std::make_shared<KeyboardInterface>();
             }
         #else
-            uc_ptr_ = std::make_shared<RetroidGamepadInterface>(12121);
+            uc_ptr_ = std::make_shared<KeyboardInterface>();
         #endif
         // uc_ptr_ = std::make_shared<KeyboardInterface>();
         // uc_ptr_ = std::make_shared<RetroidGamepadInterface>(12121);
@@ -183,6 +193,9 @@ public:
         joint_damping_controller_ = std::make_shared<JointDampingState>(robot_type, "joint_damping", data_ptr);
         liedown_controller_ = std::make_shared<LieDownState>(robot_type, "liedown_state", data_ptr);
 
+#ifndef BUILD_SIMULATION
+        backflip_controller_ = std::make_shared<BackflipState>(robot_type, data_ptr);
+#endif
         current_controller_ = idle_controller_;
         current_state_name_ = kIdle;
         next_state_name_ = kIdle;
@@ -202,19 +215,39 @@ public:
         int cnt = 0;
         static double time_record = 0;
         while(true){
-            if(ri_ptr_->GetInterfaceTimeStamp()!= time_record){
+            bool update = ri_ptr_->GetInterfaceTimeStamp() != time_record;
+#ifndef BUILD_SIMULATION
+            // 反馈停止时不等待下一帧，仍能发出阻尼指令。
+            if (current_state_name_ == kBackflip &&
+                (backflip_controller_->FeedbackExpired() || backflip_controller_->LoseControlJudge())) update = true;
+#endif
+            if(update){
                 time_record = ri_ptr_->GetInterfaceTimeStamp();
                 current_controller_ -> Run();
                 
                 if(current_controller_->LoseControlJudge()) next_state_name_ = StateName::kJointDamping;
                 else next_state_name_ = current_controller_ -> GetNextStateName();
                 
+#ifndef BUILD_SIMULATION
+                if (next_state_name_ == kBackflip && current_state_name_ == kStandUp && !backflip_controller_->Ready()) {
+                    uc_ptr_->SetMotionStateFeedback(StateBase::msfb_);
+                    next_state_name_ = kStandUp;
+                    std::cerr << "Staying in stand. Press Z to rearm." << std::endl;
+                }
+#endif
                 if(next_state_name_ != current_state_name_){
                     current_controller_ -> OnExit();
-                    std::cout << current_controller_ -> state_name_ << " ------------> ";
+                    const auto previous = current_controller_;
                     current_controller_ = GetNextStatePtr(next_state_name_);
-                    std::cout << current_controller_ -> state_name_ << std::endl;
-                    current_controller_ ->OnEnter();
+                    current_controller_->OnEnter();
+#ifndef BUILD_SIMULATION
+                    if (current_state_name_ == kBackflip && next_state_name_ == kJointDamping) {
+                        current_controller_->Run();
+                        if (backflip_controller_->Fault())
+                            std::cerr << "Backflip aborted: " << backflip_controller_->Fault() << std::endl;
+                    }
+#endif
+                    std::cout << previous->state_name_ << " ------------> " << current_controller_->state_name_ << std::endl;
                     current_state_name_ = next_state_name_; 
                 }
                 ++cnt;

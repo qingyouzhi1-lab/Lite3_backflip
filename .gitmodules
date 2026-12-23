@@ -1,3 +1,9 @@
 [submodule "third_party/deep_robotics_model"]
 	path = third_party/deep_robotics_model
 	url = https://github.com/DeepRoboticsLab/deep_robotics_model.git
+[submodule "third_party/Lite3_MotionSDK/URDF"]
+	path = third_party/Lite3_MotionSDK/URDF
+	url = https://github.com/DeepRoboticsLab/URDF_model.git
+[submodule "third_party/gamepad/example/fmt"]
+	path = third_party/gamepad/example/fmt
+	url = https://github.com/fmtlib/fmt.git

@@ -15,6 +15,8 @@ namespace types{
         LieDown         = 3,
 
         RLControlMode   = 6,
+        StandReady      = 7,
+        Backflip        = 8,
     };
 
     enum StateName{
@@ -25,6 +27,7 @@ namespace types{
         kLieDown      = 3,
 
         kRLControl    = 6,
+        kBackflip     = 8,
     };
     
 

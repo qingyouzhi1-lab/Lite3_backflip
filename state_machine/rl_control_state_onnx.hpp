@@ -120,11 +120,11 @@ public:
 
     virtual bool LoseControlJudge() {
         if(uc_ptr_->GetUserCommand().target_mode == int(RobotMotionState::JointDamping)) return true;
-        return PostureUnsafeCheck();
+        return PostureUnsafeCheck(ri_ptr_->GetImuRpy());
     }
 
-    bool PostureUnsafeCheck(){
-        Vec3f rpy = ri_ptr_->GetImuRpy();
+    static bool PostureUnsafeCheck(const Vec3f& rpy){
+        if (!rpy.allFinite()) return true;
         if(fabs(rpy(0)) > 30./180*M_PI || fabs(rpy(1)) > 45./180*M_PI){
             std::cout << "posture value: " << 180./M_PI*rpy.transpose() << std::endl;
             return true;

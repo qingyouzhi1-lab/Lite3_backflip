@@ -18,6 +18,7 @@ private:
     float time_stamp_record_, run_time_;
     VecXf goal_joint_pos_, kp_, kd_;
     MatXf joint_cmd_;
+    bool recovering_ = false;
     float stand_duration_ = 2.;
 
     void GetRobotJointValue(){
@@ -79,7 +80,6 @@ private:
 public:
     StandUpState(const RobotType& robot_type, const std::string& state_name, 
         std::shared_ptr<ControllerData> data_ptr):StateBase(robot_type, state_name, data_ptr){
-            goal_joint_pos_ = Vec3f(0., GetHipYPosByHeight(cp_ptr_->pre_height_), GetKneePosByHeight(cp_ptr_->pre_height_)).replicate(4, 1);
             kp_ = VecXf(12);
             kd_ = VecXf(12);     
             kp_ = cp_ptr_->swing_leg_kp_.replicate(4, 1);
@@ -95,6 +95,10 @@ public:
     virtual void OnEnter() {
         GetRobotJointValue();
         RecordJointData();
+        recovering_ = msfb_.current_state == RobotMotionState::Backflip;
+        // 落地后直接从实测关节角插值到站姿，避免重新执行趴下起立。
+        float h = recovering_ ? cp_ptr_->stand_height_ : cp_ptr_->pre_height_;
+        goal_joint_pos_ = Vec3f(0., GetHipYPosByHeight(h), GetKneePosByHeight(h)).replicate(4, 1);
         StateBase::msfb_.UpdateCurrentState(RobotMotionState::StandingUp);
         uc_ptr_->SetMotionStateFeedback(StateBase::msfb_);
     };
@@ -104,7 +108,7 @@ public:
         GetRobotJointValue();
         VecXf planning_joint_pos(current_joint_pos_.rows());
         VecXf planning_joint_vel(current_joint_pos_.rows());
-        if(run_time_ - time_stamp_record_ <= stand_duration_){
+        if(recovering_ || run_time_ - time_stamp_record_ <= stand_duration_){
             for(int i=0;i<current_joint_pos_.rows();++i){
                 planning_joint_pos(i) = GetCubicSplinePos(init_joint_pos_(i), init_joint_vel_(i), goal_joint_pos_(i), 0, 
                                                 run_time_ - time_stamp_record_, stand_duration_);
@@ -137,9 +141,17 @@ public:
         return false;
     }
     virtual StateName GetNextStateName() {
-        if(run_time_ - time_stamp_record_ <= 2.*stand_duration_){
+        if(run_time_ - time_stamp_record_ <= (recovering_ ? 1. : 2.) * stand_duration_){
             return StateName::kStandUp;
         }else{
+#ifndef BUILD_SIMULATION
+            if (msfb_.current_state != RobotMotionState::StandReady) {
+                msfb_.UpdateCurrentState(RobotMotionState::StandReady);
+                uc_ptr_->SetMotionStateFeedback(msfb_);
+                std::cout << "Standing ready. Z arms one Space request." << std::endl;
+            }
+            if (uc_ptr_->GetUserCommand().target_mode == RobotMotionState::Backflip) return kBackflip;
+#endif
             if(uc_ptr_->GetUserCommand().target_mode == int(RobotMotionState::RLControlMode)){
                 return StateName::kRLControl;
                 std::cout << "stand up success" << std::endl;

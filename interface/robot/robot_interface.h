@@ -51,6 +51,9 @@ public:
      */
     virtual double GetInterfaceTimeStamp() = 0;
 
+    // 未提供独立 IMU 时间戳的接口不支持实机后空翻。
+    virtual int32_t GetImuTimestampMs() { return 0; }
+
     /**
      * @brief Get the joint position of the robot
      * @return VecXf        joint position vector

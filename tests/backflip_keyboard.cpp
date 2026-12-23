@@ -1,0 +1,102 @@
+// Copyright (c) 2026-2027 zh
+// 虚拟终端输入测试，不接入机器人。
+// 用法：在仓库根目录运行 bash tests/check_backflip.sh。
+#include <limits.h>
+#include <pty.h>
+#include <cassert>
+#include <keyboard_interface.hpp>
+using namespace std::chrono_literals;
+int main(){
+    int master, slave;
+    assert(openpty(&master,&slave,nullptr,nullptr,nullptr)==0);
+    assert(dup2(slave,STDIN_FILENO)==0);
+    KeyboardInterface input;
+    MotionStateFeedback feedback;
+    auto mode = [&](int state){ feedback.UpdateCurrentState(state); input.SetMotionStateFeedback(feedback); };
+    auto key = [&](char c){ assert(write(master,&c,1)==1); std::this_thread::sleep_for(35ms); return input.GetUserCommand(); };
+    auto target = [&](){return input.GetUserCommand().target_mode;};
+    auto repeat = [&](){ std::string keys(80,' '); assert(write(master,keys.c_str(),keys.size())==80); std::this_thread::sleep_for(50ms); return target(); };
+    mode(WaitingForStand);
+    input.Start();
+    std::this_thread::sleep_for(70ms);
+    assert(key(' ').target_mode==WaitingForStand);
+    assert(key('r').target_mode==JointDamping);
+    assert(key('z').target_mode==StandingUp);
+    mode(StandingUp);
+    assert(key(' ').target_mode==StandingUp);
+    mode(StandReady);
+    assert(repeat()==StandReady);
+    assert(key('z').target_mode==StandReady);
+    assert(key(' ').target_mode==Backflip);
+    mode(StandReady);
+    assert(repeat()==StandReady);
+    assert(key('z').target_mode==StandReady);
+    assert(key(' ').target_mode==Backflip);
+    std::this_thread::sleep_for(120ms);
+    assert(target()==StandReady);
+    assert(repeat()==StandReady);
+    key('z');
+    assert(key(' ').target_mode==Backflip);
+    mode(Backflip);
+    assert(repeat()==Backflip);
+    assert(key('z').target_mode==Backflip);
+    assert(key('c').target_mode==Backflip);
+    assert(key('x').target_mode==Backflip);
+    mode(StandingUp);
+    mode(StandReady);
+    assert(repeat()==StandReady);
+    key('z');
+    assert(key(' ').target_mode==Backflip);
+    assert(key('r').target_mode==JointDamping);
+    mode(Backflip);
+    assert(target()==JointDamping);
+    mode(StandReady);
+    assert(key('z').target_mode==JointDamping);
+    assert(repeat()==JointDamping);
+    assert(key('x').target_mode==JointDamping);
+    assert(key('c').target_mode==JointDamping);
+    mode(JointDamping);
+    assert(key(' ').target_mode==JointDamping);
+    mode(WaitingForStand);
+    assert(key('z').target_mode==StandingUp);
+    mode(StandingUp);
+    assert(key('x').target_mode==LieDown);
+    mode(StandReady);
+    assert(target()==LieDown);
+    assert(key(' ').target_mode==LieDown);
+    mode(LieDown);
+    mode(WaitingForStand);
+    key('z');
+    mode(StandingUp);
+    assert(key('c').target_mode==RLControlMode);
+    mode(StandReady);
+    assert(target()==RLControlMode);
+    assert(key(' ').target_mode==RLControlMode);
+    mode(RLControlMode);
+    assert(repeat()==RLControlMode);
+    assert(key('w').forward_vel_scale>0);
+    assert(key('a').side_vel_scale>0);
+    assert(key('e').turnning_vel_scale<0);
+    std::this_thread::sleep_for(370ms);
+    auto c=input.GetUserCommand();
+    assert(c.forward_vel_scale==0 && c.turnning_vel_scale==0 && c.side_vel_scale==0);
+    assert(key('s').forward_vel_scale<0);
+    assert(key('q').turnning_vel_scale>0);
+    assert(key('d').side_vel_scale<0);
+    assert(key('x').target_mode==LieDown);
+    mode(LieDown);
+    assert(key('r').target_mode==JointDamping);
+    mode(JointDamping);
+    mode(WaitingForStand);
+    key('z');
+    mode(StandingUp);
+    mode(StandReady);
+    assert(key(' ').target_mode==Backflip);
+    close(master);
+    std::this_thread::sleep_for(80ms);
+    mode(StandReady);
+    c=input.GetUserCommand();
+    assert(c.target_mode==JointDamping && c.forward_vel_scale==0);
+    input.Stop();
+    std::cout<<"PASS: keyboard, repeat, feedback races, damping, timeout, terminal hangup"<<std::endl;
+}

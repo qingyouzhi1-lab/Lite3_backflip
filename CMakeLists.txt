@@ -235,3 +235,12 @@ if (SEND_REMOTE)
     COMMENT "run sftp_to_remote.sh"
   )
 endif()
+
+# 独立的 MuJoCo 后空翻仿真库不链接机器人通信库。
+if(BUILD_SIM AND BUILD_PLATFORM STREQUAL "x86" AND NOT SEND_REMOTE)
+  add_library(backflip_sim SHARED EXCLUDE_FROM_ALL
+      run_policy/lite3_test_policy_runner_onnx.cpp
+      run_policy/backflip_sim.cpp)
+  target_compile_definitions(backflip_sim PRIVATE BUILD_SIMULATION LITE3_BACKFLIP_SIM)
+  target_link_libraries(backflip_sim PRIVATE onnxruntime)
+endif()

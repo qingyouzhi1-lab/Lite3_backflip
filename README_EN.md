@@ -66,10 +66,8 @@ In simulation mode, the system will automatically detect an Xbox gamepad. If det
 
 
 # Sim-to-Real
-This process is almost identical to simulation-simulation. You only need to add the step of connecting to Wi-Fi to transfer data, and then modify the compilation instructions. Currently, the default real-machine control mode is Retroid controller mode. If you need to use keyboard mode, you can change state_machine/state_machine.hpp line121 to
-```bash
-uc_ptr_ = std::make_shared<KeyboardInterface>();
-```
+The robot uses keyboard control by default. Run the program in the foreground of an interactive SSH terminal. After `Start Keyboard Listening`, use lowercase keys in that terminal without pressing Enter.
+
 modify this file jy_exe/conf/network.toml to this content:
 ```bash
 ip = '192.168.2.1'
@@ -82,7 +80,7 @@ ports = [43897]
 ```bash
 # apply code_modification
 
-# computer and gamepad should both connect to WiFi
+# Connect the computer to the robot WiFi
 # WiFi: YSC-JYML-xxxxxx
 # Passward: 12345678 (If wrong, contact technical support)
 
@@ -106,9 +104,19 @@ make -j
 ./rl_deploy
 ```
 
-## Usage(Retroid gamepad)
+## Keyboard control on the robot
 
-Please refer to https://github.com/DeepRoboticsLab/gamepad
+- Press `z` to stand, then `c` once stable to enter the walking policy. Press `x` to lie down.
+- Use `w/s` for forward and backward motion, `a/d` for lateral motion and `q/e` to turn. Each axis command resets to zero after about 300 ms without a matching keypress.
+- Press `r` to request joint damping. Power stays on. Gamepad shortcuts are inactive in keyboard mode. Keep the independent emergency stop available.
+
+### Single backflip
+
+From `build/`, the hardware program looks for `../policy/ppo/lite3_backflip.onnx`. Use a separately validated policy with float32 `observation[1,60]` and `action[1,12]`, the Lite3 training observation order, action scaling, 50 Hz timing and one-step delay. The program does not select the 10000 checkpoint. Walking remains available if the model is missing or incompatible.
+
+Press `z` to stand. After `Standing ready`, Space requests one backflip. Following the stance and contact checks, the controller prepares for one second, runs the three-second sequence and returns to standing after landing. A request expires in 100 ms. Press `z` again while standing to rearm. Space is ignored during standing up, walking or flipping.
+
+Verify the independent emergency stop, protective setup, SDK timing, sensor units, contact data and policy limits before hardware testing. The `r` damping request depends on communication and a running controller. Run `bash tests/check_backflip.sh` on x86 Linux with Python onnx for offline keyboard and state tests.
 
 ## Model Conversion
 
